@@ -1,0 +1,8 @@
+system,quote_rate,names_not_in_paper,org_not_in_paper,n
+bart_base,0.74,9.95,0.98,150
+bart_base_clean,0.0,0.09,0.0,150
+bart_base_subset,0.793,9.95,0.993,150
+flan_t5,0.793,10.85,0.973,150
+flan_t5_clean,0.013,0.07,0.0,150
+gemini-basic,0.587,0.41,0.0,150
+gemini-guided,0.1,0.22,0.0,150

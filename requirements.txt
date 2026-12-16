@@ -1,0 +1,20 @@
+# Local environment: FastAPI app, Gemini runner, evaluation.
+# Colab notebooks install their own dependencies.
+torch>=2.5
+transformers>=5,<6
+sentencepiece
+accelerate
+google-genai>=1.0
+fastapi>=0.115
+uvicorn[standard]
+pydantic>=2
+python-dotenv
+rouge-score
+textstat
+wordfreq
+pypdf
+requests
+numpy
+pytest
+
+matplotlib

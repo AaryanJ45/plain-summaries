@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plain Summaries</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="page-header">
+    <h1>Plain Summaries</h1>
+    <p>Compare fine-tuned encoder-decoder models with a prompted LLM at explaining research to a general reader.</p>
+  </header>
+
+  <main>
+    <form id="form" class="panel">
+      <div class="field">
+        <div class="label-row">
+          <label for="text">Paper text <span class="hint">abstract + introduction</span></label>
+          <button type="button" id="example" class="link-button">Load a SciTechNews paper</button>
+        </div>
+        <textarea id="text" rows="12" required minlength="50"
+          placeholder="Paste the abstract and introduction of a paper..."></textarea>
+        <div id="word-count" class="hint"></div>
+      </div>
+
+      <details>
+        <summary>Optional inputs</summary>
+        <div class="field">
+          <label for="reference">Journalist summary <span class="hint">enables ROUGE (Q1)</span></label>
+          <textarea id="reference" rows="4"></textarea>
+        </div>
+        <div class="field">
+          <label for="buzzwords">Buzzwords to check <span class="hint">comma-separated; leave empty to detect jargon automatically</span></label>
+          <input id="buzzwords" type="text" placeholder="agentic, test-time compute, MoE">
+        </div>
+      </details>
+
+      <fieldset>
+        <legend>Systems</legend>
+        <div id="systems" class="systems"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Checks</legend>
+        <label class="check"><input type="checkbox" id="fact-check" checked> Fact-check each sentence against the paper (NLI)</label>
+        <label class="check"><input type="checkbox" id="certainty"> Certainty model for hype <span class="hint">downloads ~440 MB on first use</span></label>
+      </fieldset>
+
+      <div class="actions">
+        <button type="submit" id="submit">Summarize</button>
+        <span id="status" class="hint" role="status"></span>
+      </div>
+    </form>
+
+    <section id="results" aria-live="polite"></section>
+
+    <section class="legend panel" id="legend" hidden>
+      <h2>Reading the results</h2>
+      <ul>
+        <li><mark class="term explained">term</mark> jargon explained in the summary &nbsp;
+            <mark class="term">term</mark> jargon left unexplained</li>
+        <li><span class="sentence unsupported">Underlined sentences</span> are not supported by the paper text according to the NLI model.</li>
+        <li><b>Hype shift</b>: boosters minus hedges per 100 words, relative to the paper. Positive means the summary sounds more certain or exciting than the paper.</li>
+        <li>All scores are automatic proxies. See the README for what each one misses.</li>
+      </ul>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -81,7 +81,7 @@ import glob
 # Attach papers.jsonl as a Kaggle dataset (Add Input -> Upload) to include this step.
 found = glob.glob('/kaggle/input/**/papers.jsonl', recursive=True)
 if found:
-    predict(data.load_recent_papers(found[0]), f'{OUT_ROOT}/predictions/{SYSTEM}_recent.jsonl')
+    predict(data.load_recent_papers(found[0]), f'{OUT_ROOT}/predictions/{RUN_NAME}_recent.jsonl')
 else:
     print('No papers.jsonl attached; run scripts/run_local_models.py on your laptop for the recent papers.')
 """)
@@ -90,11 +90,12 @@ from google.colab import files
 uploaded = files.upload()   # choose papers.jsonl
 if uploaded:
     name = next(iter(uploaded))
-    predict(data.load_recent_papers(name), f'{OUT_ROOT}/predictions/{SYSTEM}_recent.jsonl')
+    predict(data.load_recent_papers(name), f'{OUT_ROOT}/predictions/{RUN_NAME}_recent.jsonl')
 """)
 
 
-def training_notebook(system: str, title: str, model_dir: str, timing: str) -> dict:
+def training_notebook(system: str, title: str, model_dir: str, timing: str, run_name: str = None, targets: str = None) -> dict:
+    run_name = run_name or system
     if system == "bart":
         size_cell = """# 'base' = 140M parameters, ~20 min on a T4. 'large' = 400M, ~2 h, and only fits a 15 GB GPU with
 # gradient checkpointing (already on for large). Predictions and file names are the same either way.
@@ -105,6 +106,13 @@ OVERRIDES = ({'lr': 5e-5, 'batch_size': 4, 'grad_accum': 4, 'grad_checkpoint': F
 """
     else:
         size_cell = "BASE_MODEL = None\nOVERRIDES = {}\n"
+    targets_cell = ""
+    if targets:
+        targets_cell = f"""
+# 'clean' = summaries with the invented institutions, names and quotes removed (data/clean_targets.json).
+# 'original_subset' = the same papers with the original summaries (the control).
+TARGETS = '{targets}'
+"""
     if PLATFORM == "kaggle":
         where = """**Before running (Kaggle):** right panel → Session options → Accelerator **GPU P100**, and Internet **On**
 (needs a phone-verified account). Easiest: **Save Version → Save & Run All (Commit)**, which runs without the tab
@@ -133,14 +141,16 @@ predictions for the test papers and, if you upload it, your recent-papers file.
 {timing}
 """),
         setup_cell(),
-        *project_files(["src/plainsum/data.py", "src/plainsum/seq2seq.py"]),
+        *project_files(["src/plainsum/data.py", "src/plainsum/seq2seq.py"] + (["data/clean_targets.json"] if targets else [])),
         md("## Settings"),
         code(f"""
 SYSTEM = '{system}'
+RUN_NAME = '{run_name}'   # prefix of the prediction file names
 MODEL_DIR = '{MODELS_ROOT}/{model_dir}'   # local disk; only the final model is copied to the output folder
 
 # True = 40 training papers and 1 epoch, to check the notebook runs end to end (~5 min).
 QUICK_RUN = False
+{targets_cell}
 
 {size_cell}
 # 'subset' = the 300 test papers in data/eval_subset_ids.txt (same ones Gemini uses on the free tier).
@@ -166,6 +176,17 @@ print(len(train_examples), 'train /', len(dev_examples), 'dev /', len(test_examp
 print('\\nExample input:', train_examples[0]['source'][:500], '...')
 print('\\nJournalist summary:', train_examples[0]['reference'])
 """),
+        *([md("## Training summaries"), code("""
+import json
+clean = json.load(open('data/clean_targets.json'))   # id -> summary without invented institutions, names and quotes
+train_examples = [ex for ex in train_examples if ex['id'] in clean]
+dev_examples = [ex for ex in dev_examples if ex['id'] in clean]
+if TARGETS == 'clean':
+    train_examples = [{**ex, 'reference': clean[ex['id']]} for ex in train_examples]
+    dev_examples = [{**ex, 'reference': clean[ex['id']]} for ex in dev_examples]
+print(TARGETS, ':', len(train_examples), 'train /', len(dev_examples), 'dev')
+print('\\nExample summary:', train_examples[0]['reference'])
+""")] if targets else []),
         md("## Fine-tune\nKeeps the epoch with the lowest dev loss."),
         code("""
 # Epoch checkpoints go to CKPT_ROOT (Drive on Colab, ~5 GB for BART-large). If the session drops,
@@ -201,10 +222,10 @@ def predict(examples, out_path, chunk=16):
             data.append_jsonl(out_path, {'id': ex['id'], 'summary': summary})
         print(f'{len(done) + i + len(batch)}/{len(examples)}')
 
-predict(test_examples, f'{OUT_ROOT}/predictions/{SYSTEM}_scitechnews.jsonl')
+predict(test_examples, f'{OUT_ROOT}/predictions/{RUN_NAME}_scitechnews.jsonl')
 """),
         code("""
-preds = {r['id']: r['summary'] for r in data.read_jsonl(f'{OUT_ROOT}/predictions/{SYSTEM}_scitechnews.jsonl')}
+preds = {r['id']: r['summary'] for r in data.read_jsonl(f'{OUT_ROOT}/predictions/{RUN_NAME}_scitechnews.jsonl')}
 for ex in test_examples[:3]:
     print('PAPER:', ex['title'])
     print('MODEL:', preds[ex['id']])
@@ -290,6 +311,19 @@ def main():
         }
         if platform == "colab":
             notebooks["03_evaluate.ipynb"] = evaluation_notebook()
+        else:
+            notebooks["03_finetune_bart_clean.ipynb"] = training_notebook(
+                "bart", "Fine-tune BART-base on cleaned summaries", "bart-base-clean-scitechnews",
+                "**Time on a T4/P100:** about 15 min training + ~10 min predicting.",
+                run_name="bart_base_clean", targets="clean")
+            notebooks["04_finetune_bart_control.ipynb"] = training_notebook(
+                "bart", "Fine-tune BART-base on the same papers, original summaries", "bart-base-control-scitechnews",
+                "**Time on a T4/P100:** about 15 min training + ~10 min predicting.",
+                run_name="bart_base_subset", targets="original_subset")
+            notebooks["05_finetune_flan_t5_clean.ipynb"] = training_notebook(
+                "flan_t5", "Fine-tune Flan-T5-base on cleaned summaries", "flan-t5-clean-scitechnews",
+                "**Time on a T4/P100:** about 45-50 min training + ~10 min predicting.",
+                run_name="flan_t5_clean", targets="clean")
         (ROOT / outdir).mkdir(exist_ok=True)
         for name, nb in notebooks.items():
             (ROOT / outdir / name).write_text(json.dumps(nb, indent=1, ensure_ascii=False) + "\n")

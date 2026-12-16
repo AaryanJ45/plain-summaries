@@ -12,7 +12,11 @@ from plainsum import seq2seq
 from plainsum.data import load_recent_papers, read_jsonl, write_jsonl
 
 ROOT = Path(__file__).resolve().parent.parent
-MODEL_DIRS = {"bart": ROOT / "models/bart-scitechnews", "flan_t5": ROOT / "models/flan-t5-scitechnews"}
+MODEL_DIRS = {"bart": ROOT / "models/bart-scitechnews", "flan_t5": ROOT / "models/flan-t5-scitechnews",
+              "bart_base_clean": ROOT / "models/bart-base-clean-scitechnews",
+              "bart_base_subset": ROOT / "models/bart-base-control-scitechnews",
+              "flan_t5_clean": ROOT / "models/flan-t5-clean-scitechnews"}
+BASE_SYSTEM = {"bart_base_clean": "bart", "bart_base_subset": "bart", "flan_t5_clean": "flan_t5"}
 
 
 def main():
@@ -32,7 +36,8 @@ def main():
             examples = [ex for ex in examples if ex["id"] in keep]
 
     model, tokenizer = seq2seq.load(str(MODEL_DIRS[args.system]))
-    summaries = seq2seq.generate(model, tokenizer, [ex["source"] for ex in examples], args.system, args.batch_size)
+    summaries = seq2seq.generate(model, tokenizer, [ex["source"] for ex in examples],
+                                 BASE_SYSTEM.get(args.system, args.system), args.batch_size)
     out = ROOT / f"results/predictions/{args.system}_{args.dataset}.jsonl"
     write_jsonl(out, [{"id": ex["id"], "summary": s} for ex, s in zip(examples, summaries)])
     print(f"wrote {len(summaries)} summaries -> {out.relative_to(ROOT)}")
